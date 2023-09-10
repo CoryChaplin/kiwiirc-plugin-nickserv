@@ -58,8 +58,6 @@ kiwi.plugin('nickserv', function(kiwi) {
 
     kiwi.on('theme.change', function(event) {
         data.themeName = kiwi.themes.currentTheme().name.toLowerCase();
-        console.log(data.themeName);
-
     });
 
     function registerFn() {
@@ -74,103 +72,147 @@ kiwi.plugin('nickserv', function(kiwi) {
          kiwi.state.$emit('mediaviewer.show', {component: nslogindialog });
     }
 
-
-    var RegBtn = document.createElement('div');
-    RegBtn.className = 'kiwi-statebrowser-register';
-    RegBtn.addEventListener("click", registerFn );
-    RegBtn.innerHTML = '<i aria-hidden="true" class="fa fa-lock"></i>';
-    kiwi.addUi('browser', RegBtn);
-
     var loginBtn = document.createElement('a');
     loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-in"></i><span>Login</span>';
     loginBtn.addEventListener("click", loginFn);
     kiwi.addUi('header_channel', loginBtn);
 
-    kiwi.on('irc.mode', function(event, network) {
-        //console.log(event);
-        if ((event.nick == "NickServ") && (event.target == network.nick)) {
-            setTimeout(function() {
-                var net = kiwi.state.getActiveNetwork();
-                console.log(net.ircClient.user.modes.has('r'));
-                var hasR = net.ircClient.user.modes.has('r');
+    kiwi.on('irc.raw.900', function(command, event, network){
+                loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-out"></i><span>Logout</span>';
+                loginBtn.removeEventListener("click", loginFn);
+                loginBtn.addEventListener("click", logoutFn);
+    });
 
-                if (hasR == true) {
-                        loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-out"></i><span>Logout</span>';
-                        loginBtn.removeEventListener("click", loginFn);
-                        loginBtn.addEventListener("click", logoutFn);
-                        RegBtn.removeEventListener("click", registerFn );
-                        RegBtn.style.visibility="hidden";
-                    } else {
-                        loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-in"></i><span>Login</span>';
-                        loginBtn.removeEventListener("click", logoutFn);
-                        loginBtn.addEventListener("click", loginFn);
-                        RegBtn.style.visibility="visible";
-                        RegBtn.addEventListener("click", registerFn );
-                    }
-
-                }, 0);
+    kiwi.on('irc.account', function(event, network) {
+        if (event.nick == network.nick) {
+            if (event.account == false ) {
+                loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-in"></i><span>Login</span>';
+                loginBtn.removeEventListener("click", logoutFn);
+                loginBtn.addEventListener("click", loginFn);
+            } else {
+                loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-out"></i><span>Logout</span>';
+                loginBtn.removeEventListener("click", loginFn);
+                loginBtn.addEventListener("click", logoutFn);
+            }
         }
+    });
+
+    kiwi.on('irc.raw.477', function(command, event, network){
+
+        let preMessage = '';
+        let postMessage = '';
+        let action = '';
+
+        if (event.params[1].substring(0,1) == '#') {
+            preMessage = 'L\' accesso al canale ';
+            postMessage = 'è riservato agli utenti registrati';
+            action = 'per accedere';           
+        } else {
+            preMessage = '';
+            postMessage = 'accetta messaggi solo da utenti registrati';
+            action = 'per continuare';
+        }
+
+        kiwi.state.$emit('mediaviewer.show', {component: nslogindialog, componentProps: { preMessage: preMessage, channel : event.params[1], join : event.params[1], postMessage : postMessage, action: action }});
+        event.handled = true;
+        return;
 
     });
 
+    kiwi.on('irc.raw.474', function(command, event, network){
+        if (event.params[2] === "You are not allowed to create new channels, registration required.") {
+            let preMessage = 'Solamente gli utenti registrati possono creare dei canali';
+            let postMessage = '';
+            let action = 'per creare ';
+            let channel = '';
+            kiwi.state.$emit('mediaviewer.show', {component: nslogindialog, componentProps: { preMessage: preMessage, channel : channel, join : event.params[1], postMessage : postMessage, action: action }});
+            event.handled = true;
+            return;
+        }
+    });
+
+    /*kiwi.on('irc.raw.473', function(command, event, network){
+
+            let preMessage = 'Solamente gli utenti registrati possono creare dei canali';
+            let postMessage = '';
+            let action = 'per creare ';
+            let channel = '';
+            kiwi.state.$emit('mediaviewer.show', {component: nslogindialog, componentProps: { preMessage: preMessage, channel : channel, join : event.params[1], postMessage : postMessage, action: action }});
+            event.handled = true;
+            return;
+
+    }); */
+
     kiwi.on('irc.notice', function(event) {
 
-        if ((event.nick == 'NickServ') && (event.message.match(IDRe))) {
+        if (event.nick.toLowerCase() !== 'nickserv') { return; }
+
+        if (event.message.match(IDRe)) {
                 kiwi.state.$emit('mediaviewer.show', {component: nsdialog })
+                return;
             }
-        if ((event.nick == 'NickServ') && (event.message.match(WPRe))) {
+        if (event.message.match(WPRe)) {
                 var el = document.getElementById("validate")
                 el.innerHTML = WPText ;
+                return;
             }
-        if ((event.nick == 'NickServ') && (event.message.match(ConfirmReqRe))) {
+        if (event.message.match(ConfirmReqRe)) {
                 kiwi.state.$emit('mediaviewer.show', {component: confirmdialog })
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(InvalidConfirmRe))) {
+        if (event.message.match(InvalidConfirmRe)) {
                 var el = document.getElementById("validate")
                 el.innerHTML = InvalidConfirmText ;
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(ENRe))) {
+        if (event.message.match(ENRe)) {
                 kiwi.state.$emit('mediaviewer.hide')
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(ValidConfirmRe))) {
+        if (event.message.match(ValidConfirmRe)) {
                 kiwi.state.$emit('mediaviewer.hide')
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(BadPwdRe))) {
+        if (event.message.match(BadPwdRe)) {
                 var el = document.getElementById("validate")
                 el.innerHTML = BPText ;
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(BadEmailRe))) {
+        if (event.message.match(BadEmailRe)) {
                 var el = document.getElementById("validate")
                 el.innerHTML = event.message ;
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(RegDelayRe))) {
+        if (event.message.match(RegDelayRe)) {
                 var el = document.getElementById("validate");
                 el.innerHTML = event.message ;
                 setTimeout(function() {
                     kiwi.state.$emit('mediaviewer.hide');
                 }, 2000);
+                return;
             }
-        if ((event.nick == 'NickServ') && (event.message.match(ValidPwdRe))) {
+        if (event.message.match(ValidPwdRe)) {
                 var el = document.getElementById("validate");
                 el.innerHTML = event.message ;
-                console.log('ValidPwdRe');
                 setTimeout(function() {
                     kiwi.state.$emit('mediaviewer.hide');
                 }, 2000);
+                return;
             }
 
-        if ((event.nick == 'NickServ') && (event.message.match(AlreadyIdRe))) {
+        if (event.message.match(AlreadyIdRe)) {
                 var el = document.getElementById("validate");
                 el.innerHTML = event.message ;
                 setTimeout(function() {
                     kiwi.state.$emit('mediaviewer.hide');
                 }, 2000);
+                return;
             }
          });
 
