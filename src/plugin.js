@@ -156,6 +156,8 @@ kiwi.plugin('nickserv', (kiwi) => {
 
     function setButton(icon, text, fn) {
         loginBtn.innerHTML = '<i aria-hidden="true" class="fa ' + icon + '"></i><span>' + text + '</span>';
+        // The label is hidden on narrow screens, leaving the icon alone
+        loginBtn.title = text;
         if (loginBtnFn) {
             loginBtn.removeEventListener('click', loginBtnFn);
         }
@@ -334,18 +336,18 @@ kiwi.plugin('nickserv', (kiwi) => {
 
         if (event.message.match(RegDelayRe)) {
             Utils.clearPending(network);
-            Utils.setValidate(event.message);
+            Utils.setValidate(event.message, 'warning');
             hideDialog(2000);
         }
 
         // The dialog is closed by the 900 (irc.loggedin); here we only show the message
         if (event.message.match(ValidPwdRe)) {
-            Utils.setValidate(event.message);
+            Utils.setValidate(event.message, 'success');
         }
 
         if (event.message.match(AlreadyIdRe)) {
             Utils.clearPending(network);
-            Utils.setValidate(event.message);
+            Utils.setValidate(event.message, 'success');
             hideDialog(2000);
         }
     });

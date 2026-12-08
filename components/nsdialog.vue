@@ -1,39 +1,36 @@
 <template>
-    <form class="u-form" @submit.prevent="onIdentify">
-        <div id="nickserv-form"
-             :class="['kiwi-appsettings-block', 'kiwi-appsettings-block-aliases']"
-             title="NickServ"
-             style="text-align: center;"
-        >
-            <h3 id="validate" :class="['kiwi-appsettings-block', 'kiwi-appsettings-block-aliases']">
-                {{ IDTitle }}</h3>
-            <div>{{ IDText }}</div>
-            <div>&nbsp;</div>
-            <div class="u-input-text kiwi-ns-input">
-                <div class="u-input-text-inputs">
-                    <input v-model="pwdInput"
-                           class="u-input"
-                           placeholder="Mot de passe"
-                           type="password"
-                           required
-                    >
-                </div>
-            </div>
-            <div class="u-input-text-underline">
-                <div class="u-input-text-underline-active" />
-            </div>
-            <button :class="['u-button', 'u-button-primary', 'u-submit',
-                             'kiwi-welcome-simple-start', 'kiwi-ns-button']"
-            >{{ IDButton }}
-            </button>
+    <ns-shell
+        icon="fa-lock"
+        :title="IDTitle"
+        :submit-text="IDButton"
+        :busy-text="IDBusy"
+        @submit="onIdentify"
+        @close="$emit('close')"
+    >
+        <p class="surface-intro">{{ IDText }}</p>
+        <div class="field">
+            <label class="flbl" for="nickserv-password">{{ PasswordLabel }}</label>
+            <input
+                id="nickserv-password"
+                v-model="pwdInput"
+                class="input"
+                type="password"
+                autocomplete="current-password"
+                required
+            >
         </div>
-    </form>
+    </ns-shell>
 </template>
 
 <script>
 import * as Utils from '../libs/Utils.js';
+import nsshell from './nsshell.vue';
 
 export default {
+    components: {
+        'ns-shell': nsshell,
+    },
+
     data: function data() {
         return {
             pwdInput: '',
@@ -41,10 +38,11 @@ export default {
     },
 
     computed: {
-        themeName: () => kiwi.themes.currentTheme().name.toLowerCase(),
         IDTitle: () => Utils.getString('IDTitle'),
         IDText: () => Utils.getString('IDText'),
         IDButton: () => Utils.getString('IDButton'),
+        IDBusy: () => Utils.getString('IDBusy'),
+        PasswordLabel: () => Utils.getString('PasswordLabel'),
     },
 
     methods: {

@@ -36,26 +36,6 @@
     text-align: left;
 }
 
-.kiwi-ns-login {
-    font-size: 1.2em;
-}
-
-.kiwi-ns-login::before {
-    font-family: FontAwesome;
-    content: "\f090";
-    margin-right: 5px;
-}
-
-.kiwi-ns-register {
-    font-size: 1.2em;
-}
-
-.kiwi-ns-register::before {
-    font-family: FontAwesome;
-    content: "\f023";
-    margin-right: 5px;
-}
-
 .kiwi-ns-error {
     font-size: 1em;
 }
@@ -92,5 +72,254 @@
     #nickserv-form .input-text-underline {
         width: 100%;
         margin: 0px;
+    }
+}
+
+/* Dialog layout: holds under every theme. */
+.kiwi-ns-dialog {
+    display: flex;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.kiwi-ns-dialog .modal-title {
+    margin: 0;
+}
+
+.kiwi-ns-dialog .field + .field,
+.kiwi-ns-dialog .kiwi-ns-status > p {
+    margin: 0.875rem 0 0;
+}
+
+.kiwi-ns-dialog .kiwi-ns-switch {
+    margin: 0;
+}
+
+.kiwi-ns-dialog button {
+    font-family: inherit;
+}
+
+/* The card brings its own close button. */
+.kiwi-mediaviewer:has(.kiwi-ns-dialog) > .kiwi-mediaviewer-controls {
+    display: none;
+}
+
+/* A task, not a preview: the viewer grows to the whole dialog instead of cutting it at 70%. */
+.kiwi-main-mediaviewer:has(.kiwi-ns-dialog) {
+    max-height: 100%;
+}
+
+/* The switch link shares the foot with the action and leaves it the right edge. */
+.kiwi-ns-dialog .kiwi-ns-switch {
+    margin-right: auto;
+}
+
+@media (max-width: 560px) {
+    .kiwi-ns-dialog {
+        padding: 0;
+    }
+}
+
+/* Fallback for themes without the design system objects. Layered, so any unlayered theme
+   rule wins; each rule only sets properties the EuropNet theme sets too. No !important. */
+@layer ns-fallback {
+    .kiwi-ns-dialog {
+        --ns-accent: var(--brand-primary, #42b992);
+        --ns-accent-hover: var(--brand-primary-hover, var(--ns-accent));
+        --ns-bg: var(--brand-default-bg, #fff);
+        --ns-fg: var(--brand-default-fg, #22231f);
+        --ns-border: var(--brand-input-border, #e2e2e2);
+        --ns-muted: var(--brand-darktone, #969696);
+    }
+
+    .kiwi-ns-dialog .modal {
+        width: 23.75rem;
+        max-width: 100%;
+        background: var(--ns-bg);
+        border-radius: 6px;
+        box-shadow: 0 0 0 1px var(--ns-border), 0 4px 14px rgb(0 0 0 / 12%);
+    }
+
+    .kiwi-ns-dialog .modal-head {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid var(--ns-border);
+    }
+
+    .kiwi-ns-dialog .modal-sh {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 1.875rem;
+        height: 1.875rem;
+        border-radius: 4px;
+        background: var(--ns-accent);
+        color: var(--ns-bg);
+    }
+
+    .kiwi-ns-dialog .modal-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .kiwi-ns-dialog .modal-x {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 1.875rem;
+        height: 1.875rem;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: var(--ns-muted);
+        cursor: pointer;
+    }
+
+    .kiwi-ns-dialog .modal-body {
+        padding: 1rem;
+    }
+
+    .kiwi-ns-dialog .modal-foot {
+        padding: 0.75rem 1rem;
+        box-shadow: 0 -1px 0 var(--ns-border);
+    }
+
+    .kiwi-ns-dialog .surface-intro {
+        margin: 0 0 0.875rem;
+    }
+
+    .kiwi-ns-dialog .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .kiwi-ns-dialog .flbl {
+        font-size: 0.875rem;
+        font-weight: 700;
+    }
+
+    .kiwi-ns-dialog .input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 2.4rem;
+        padding: 0 0.75rem;
+        border: 1px solid var(--ns-border);
+        border-radius: 4px;
+        background: var(--brand-input-bg, transparent);
+        color: var(--brand-input-fg, var(--ns-fg));
+        font-family: inherit;
+        font-size: 1rem;
+    }
+
+    .kiwi-ns-dialog .input:focus-visible {
+        border-color: var(--ns-accent);
+        outline: none;
+    }
+
+    .kiwi-ns-dialog .inline-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid color-mix(in srgb, var(--_c) 40%, transparent);
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--_c) 12%, var(--ns-bg));
+        font-size: 0.875rem;
+        line-height: 1.45;
+    }
+
+    .kiwi-ns-dialog .inline-note .ic {
+        color: var(--_c);
+    }
+
+    .kiwi-ns-dialog .inline-note.danger {
+        --_c: var(--brand-error, #bf5155);
+    }
+
+    .kiwi-ns-dialog .inline-note.success {
+        --_c: var(--ns-accent);
+    }
+
+    .kiwi-ns-dialog .inline-note.bare {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ns-muted);
+    }
+
+    .kiwi-ns-dialog .btns {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.625rem;
+    }
+
+    .kiwi-ns-dialog .btns.end {
+        justify-content: flex-end;
+    }
+
+    .kiwi-ns-dialog .btn-cta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.375rem;
+        padding: 0 1.125rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--ns-accent);
+        color: var(--ns-bg);
+        font-size: 0.9375rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .kiwi-ns-dialog .btn-cta:hover {
+        background: var(--ns-accent-hover);
+    }
+
+    .kiwi-ns-dialog .btn-cta.loading {
+        pointer-events: none;
+    }
+
+    .kiwi-ns-dialog .spinner {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        border: 2px solid color-mix(in srgb, currentcolor 35%, transparent);
+        border-top-color: currentcolor;
+        border-radius: 50%;
+        animation: ns-spin 0.7s linear infinite;
+        vertical-align: -0.15em;
+    }
+
+    @keyframes ns-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .kiwi-ns-dialog .spinner {
+            animation-duration: 1.4s;
+        }
+    }
+
+    .kiwi-ns-dialog .lnk {
+        color: var(--brand-link-normal, var(--ns-accent));
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .kiwi-ns-dialog .lnk:hover {
+        text-decoration: underline;
     }
 }

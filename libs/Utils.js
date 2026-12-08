@@ -2,11 +2,17 @@ let data = {
     LoginText: 'Identifiez vous à un compte',
     RegisterText: 'Enregistrer votre pseudo actuel :',
     RegButton: 'S\'inscrire',
+    RegBusy: 'Inscription…',
     IDTitle: 'Identification',
     IDText: 'Ce pseudonyme est réservé, vous devez vous identifer pour le conserver.',
     IDButton: 'Se connecter',
+    IDBusy: 'Connexion…',
     ConfirmReqText: 'Saisissez le code de confirmation que vous avez reçu par email pour finaliser votre inscription.',
     ConfirmButton: 'Confirmez l\'inscription',
+    AccountLabel: 'Identifiant de votre compte NickServ',
+    EmailLabel: 'Adresse e-mail',
+    PasswordLabel: 'Mot de passe',
+    CloseText: 'Fermer',
 };
 
 export function getString(key) {
@@ -41,8 +47,44 @@ export function clearPending(network) {
     pending.delete(network.id);
 }
 
-// Writes into the dialog status line, if a dialog is currently shown
-export function setValidate(html) {
+// Status line of the open dialog: text and tone (danger, warning, success, info),
+// and whether a request is waiting for NickServ
+let status = null;
+let busyTimer = null;
+
+// Gives the button back if NickServ never answers
+const BUSY_TIMEOUT = 20000;
+
+export function getStatus() {
+    if (!status) {
+        status = kiwi.Vue.observable({ text: '', tone: '', busy: false });
+    }
+    return status;
+}
+
+export function setBusy(busy) {
+    clearTimeout(busyTimer);
+    getStatus().busy = busy;
+    if (busy) {
+        busyTimer = setTimeout(() => setBusy(false), BUSY_TIMEOUT);
+    }
+}
+
+export function clearStatus() {
+    let s = getStatus();
+    s.text = '';
+    s.tone = '';
+    setBusy(false);
+}
+
+// Dialogs built on nsshell read the status as text; the confirm dialog still
+// shows it in its #validate heading.
+export function setValidate(html, tone = 'danger') {
+    let s = getStatus();
+    s.text = html.replace(/<br\s*\/?>/gi, ' ');
+    s.tone = tone;
+    setBusy(false);
+
     let el = document.getElementById('validate');
     if (el) {
         el.innerHTML = html;
