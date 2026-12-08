@@ -4,3 +4,7 @@ dist/
 yarn.lock
 yarn-error.log
 package-lock.json
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+.pnp.*
