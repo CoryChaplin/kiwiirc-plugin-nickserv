@@ -69,8 +69,7 @@ export default {
     },
     methods: {
         onRegister: function() {
-            kiwi.state.$emit('input.raw', '/NS register ' + this.pwdInput + ' ' + this.accountInput);
-            kiwi.state.getActiveNetwork().password = this.pwdInput;
+            Utils.register(kiwi.state.getActiveNetwork(), this.pwdInput, this.accountInput);
         },
         loginFn: function() {
             kiwi.state.$emit('mediaviewer.show', { component: nslogindialog });

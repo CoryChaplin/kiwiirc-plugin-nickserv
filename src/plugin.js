@@ -2,6 +2,7 @@ import confirmdialog from '../components/confirmdialog.vue';
 import nsdialog from '../components/nsdialog.vue';
 import nslogindialog from '../components/nslogindialog.vue';
 import nsregisterdialog from '../components/nsregisterdialog.vue';
+import * as Utils from '../libs/Utils.js';
 
 import '../style.css';
 
@@ -71,7 +72,7 @@ kiwi.plugin('nickserv', (kiwi) => {
         // Bad Email Notify include/language.h:86
         BadEmailString = 'it is not a valid email address.';
         // Register delay modules/commands/ns_register.cpp:153
-        RegDelayString = '^Vous devez rester connecté plus de %d secondes avant d\'enregistrer votre pseudo';
+        RegDelayString = '^Vous devez rester connecté plus de \\d+ secondes avant d\'enregistrer votre pseudo';
         // Login success Valid Password Regex modules/commands/ns_identify.cpp:38
         ValidPwdString = '^Mot de passe accepté - vous êtes maintenant identifié.';
         // Already identified modules/commands/ns_identify.cpp:87 modules/commands/os_login.cpp:34
@@ -98,106 +99,258 @@ kiwi.plugin('nickserv', (kiwi) => {
         data.themeName = kiwi.themes.currentTheme().name.toLowerCase();
     });
 
+    // State per network id ##################################################################
+    // Account we are logged in to, from 900 RPL_LOGGEDIN / 901 RPL_LOGGEDOUT
+    let accounts = new Map();
+    // Account obtained through SASL before the 001 of the connection in progress
+    let saslAccounts = new Map();
+    // Networks on which the user owns an account (to offer "Connexion" rather than "S'inscrire")
+    let hasAccount = new Set();
+    // Nick recovery in progress: { nick, timer }
+    let recovering = new Map();
+    // Networks that just took their nick back: identify silently instead of prompting
+    let justRecovered = new Set();
+    // Logout asked by the user: forget the stored password on 901
+    let logoutRequested = new Set();
+
+    function sameNick(a, b) {
+        return (a || '').toLowerCase() === (b || '').toLowerCase();
+    }
+
+    function isActive(network) {
+        let active = kiwi.state.getActiveNetwork();
+        return !!active && active.id === network.id;
+    }
+
+    // Closes the mediaviewer only if it is showing one of our dialogs
+    function hideDialog(delay = 0) {
+        setTimeout(() => {
+            if (document.getElementById('nickserv-form')) {
+                kiwi.state.$emit('mediaviewer.hide');
+            }
+        }, delay);
+    }
+
+    // Header button #########################################################################
     function registerFn() {
         kiwi.state.$emit('mediaviewer.show', { component: nsregisterdialog });
     }
 
     function logoutFn() {
-        kiwi.state.$emit('input.raw', '/NS Logout');
+        let network = kiwi.state.getActiveNetwork();
+        logoutRequested.add(network.id);
+        network.ircClient.say('NickServ', 'LOGOUT');
     }
 
     function loginFn() {
-        if (kiwi.state.getActiveNetwork().password !== undefined) {
-            kiwi.state.$emit('input.raw', '/NS identify ' + kiwi.state.getActiveNetwork().password);
+        let network = kiwi.state.getActiveNetwork();
+        if (network.password) {
+            Utils.identify(network, network.connection.nick, network.password);
+            return;
         }
         kiwi.state.$emit('mediaviewer.show', { component: nslogindialog });
     }
 
     let loginBtn = document.createElement('a');
-    loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-lock"></i><span>S\'inscrire</span>';
-    loginBtn.addEventListener('click', registerFn);
+    let loginBtnFn = null;
+
+    function setButton(icon, text, fn) {
+        loginBtn.innerHTML = '<i aria-hidden="true" class="fa ' + icon + '"></i><span>' + text + '</span>';
+        if (loginBtnFn) {
+            loginBtn.removeEventListener('click', loginBtnFn);
+        }
+        loginBtnFn = fn;
+        loginBtn.addEventListener('click', fn);
+    }
+
+    function refreshButton(network) {
+        if (!isActive(network)) {
+            return;
+        }
+        if (accounts.has(network.id)) {
+            setButton('fa-sign-out', 'Déconnexion', logoutFn);
+        } else if (hasAccount.has(network.id) || network.password) {
+            setButton('fa-sign-in', 'Connexion', loginFn);
+        } else {
+            setButton('fa-lock', 'S\'inscrire', registerFn);
+        }
+    }
+
+    setButton('fa-lock', 'S\'inscrire', registerFn);
     kiwi.addUi('header_channel', loginBtn);
 
-    kiwi.on('irc.mode', (event, network) => {
-        if ((event.nick === 'NickServ') && (event.target === network.nick)) {
-            setTimeout(() => {
-                let net = kiwi.state.getActiveNetwork();
-                let hasR = net.ircClient.user.modes.has('r');
+    // Nick recovery #########################################################################
+    // After a quick reconnection the previous session may still hold our nick, and Kiwi
+    // falls back to nick + digits. NickServ RECOVER kills (or renames) that ghost and, on an
+    // IRCd with SVSNICK such as InspIRCd, moves us onto the nick itself. We only send a NICK
+    // ourselves as a fallback, if services did not rename us in time.
+    const RECOVER_FALLBACK_DELAY = 5000;
 
-                if (hasR === true) {
-                    loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-out"></i><span>Déconnexion</span>';
-                    loginBtn.removeEventListener('click', loginFn);
-                    loginBtn.removeEventListener('click', registerFn);
-                    loginBtn.addEventListener('click', logoutFn);
-                } else {
-                    loginBtn.innerHTML = '<i aria-hidden="true" class="fa fa-sign-in"></i><span>Connexion</span>';
-                    loginBtn.removeEventListener('click', logoutFn);
-                    loginBtn.addEventListener('click', loginFn);
-                }
-            }, 0);
+    function startRecover(network, nick, loggedIn) {
+        recovering.set(network.id, {
+            nick,
+            timer: setTimeout(() => reclaimNick(network), RECOVER_FALLBACK_DELAY),
+        });
+        // Without SASL, NickServ may ask us to identify once we are back on the nick
+        justRecovered.add(network.id);
+        setTimeout(() => justRecovered.delete(network.id), RECOVER_FALLBACK_DELAY + 10000);
+
+        // Logged in through SASL: Anope does not need the password for our own account
+        network.ircClient.say('NickServ', 'RECOVER ' + nick + (loggedIn ? '' : ' ' + network.password));
+    }
+
+    function stopRecover(network) {
+        let entry = recovering.get(network.id);
+        if (!entry) {
+            return null;
+        }
+        recovering.delete(network.id);
+        clearTimeout(entry.timer);
+        return entry;
+    }
+
+    function reclaimNick(network) {
+        let entry = stopRecover(network);
+        if (!entry || sameNick(network.nick, entry.nick)) {
+            return;
+        }
+        // If the nick is still taken, Kiwi only reports the 433: it does not rename
+        // a registered connection, so there is no loop.
+        network.ircClient.changeNick(entry.nick);
+    }
+
+    kiwi.on('irc.registered', (event, network) => {
+        // New connection: we are logged in only if SASL succeeded before the 001
+        let saslAccount = saslAccounts.get(network.id);
+        saslAccounts.delete(network.id);
+        if (saslAccount) {
+            accounts.set(network.id, saslAccount);
+        } else {
+            accounts.delete(network.id);
+        }
+        stopRecover(network);
+        justRecovered.delete(network.id);
+        logoutRequested.delete(network.id);
+        refreshButton(network);
+
+        let wanted = network.connection.nick;
+        if (network.password && wanted && !sameNick(event.nick, wanted)) {
+            startRecover(network, wanted, !!saslAccount);
         }
     });
 
-    kiwi.on('irc.notice', (event) => {
-        if ((event.nick === 'NickServ') && (event.message.match(IDRe))) {
-            kiwi.state.$emit('mediaviewer.show', { component: nsdialog });
+    kiwi.on('irc.nick', (event, network) => {
+        let entry = recovering.get(network.id);
+        if (entry && sameNick(event.nick, network.nick) && sameNick(event.new_nick, entry.nick)) {
+            // Services moved us onto the nick (SVSNICK): nothing left to do
+            stopRecover(network);
         }
-        if ((event.nick === 'NickServ') && (event.message.match(WPRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = WPText;
+    });
+
+    // SASL / account (IRCv3) ################################################################
+    kiwi.on('irc.loggedin', (event, network) => {
+        accounts.set(network.id, event.account);
+        hasAccount.add(network.id);
+        if (!network.ircClient.connection.registered) {
+            saslAccounts.set(network.id, event.account);
         }
-        if ((event.nick === 'NickServ') && (event.message.match(ConfirmReqRe))) {
+
+        // The password typed in a dialog is now confirmed: keep it for SASL and RECOVER
+        let pending = Utils.takePending(network);
+        if (pending) {
+            network.password = pending.password;
+            if (pending.nick) {
+                network.connection.nick = pending.nick;
+            }
+        }
+
+        refreshButton(network);
+        hideDialog(2000);
+    });
+
+    kiwi.on('irc.loggedout', (event, network) => {
+        accounts.delete(network.id);
+        if (logoutRequested.delete(network.id)) {
+            // Otherwise SASL would log us back in on the next connection
+            network.password = '';
+        }
+        refreshButton(network);
+    });
+
+    kiwi.on('irc.sasl failed', (event, network) => {
+        if (event.reason === 'fail') {
+            // The stored password is no longer valid
+            network.password = '';
+        }
+    });
+
+    // NickServ notices ######################################################################
+    kiwi.on('irc.notice', (event, network) => {
+        if (event.nick !== 'NickServ') {
+            return;
+        }
+
+        if (event.message.match(IDRe)) {
+            hasAccount.add(network.id);
+            refreshButton(network);
+            if (justRecovered.delete(network.id) && network.password) {
+                Utils.identify(network, '', network.password);
+            } else {
+                kiwi.state.$emit('mediaviewer.show', { component: nsdialog });
+            }
+        }
+
+        if (event.message.match(WPRe)) {
+            let pending = Utils.takePending(network);
+            if (pending && pending.password === network.password) {
+                // The stored password was refused
+                network.password = '';
+                refreshButton(network);
+            }
+            Utils.setValidate(WPText);
+        }
+
+        if (event.message.match(ConfirmReqRe)) {
             kiwi.state.$emit('mediaviewer.show', { component: confirmdialog });
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(InvalidConfirmRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = InvalidConfirmText;
+        if (event.message.match(InvalidConfirmRe)) {
+            Utils.setValidate(InvalidConfirmText);
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(ENRe))) {
-            kiwi.state.$emit('mediaviewer.hide');
+        if (event.message.match(ENRe) || event.message.match(ValidConfirmRe)) {
+            hideDialog();
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(ValidConfirmRe))) {
-            kiwi.state.$emit('mediaviewer.hide');
+        if (event.message.match(BadPwdRe)) {
+            Utils.clearPending(network);
+            Utils.setValidate(BPText);
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(BadPwdRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = BPText;
+        if (event.message.match(BadEmailRe)) {
+            Utils.clearPending(network);
+            Utils.setValidate(event.message);
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(BadEmailRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = event.message;
+        if (event.message.match(RegDelayRe)) {
+            Utils.clearPending(network);
+            Utils.setValidate(event.message);
+            hideDialog(2000);
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(RegDelayRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = event.message;
-            setTimeout(() => {
-                kiwi.state.$emit('mediaviewer.hide');
-            }, 2000);
-        }
-        if ((event.nick === 'NickServ') && (event.message.match(ValidPwdRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = event.message;
-            setTimeout(() => {
-                kiwi.state.$emit('mediaviewer.hide');
-            }, 2000);
+        // The dialog is closed by the 900 (irc.loggedin); here we only show the message
+        if (event.message.match(ValidPwdRe)) {
+            Utils.setValidate(event.message);
         }
 
-        if ((event.nick === 'NickServ') && (event.message.match(AlreadyIdRe))) {
-            let el = document.getElementById('validate');
-            el.innerHTML = event.message;
-            setTimeout(() => {
-                kiwi.state.$emit('mediaviewer.hide');
-            }, 2000);
+        if (event.message.match(AlreadyIdRe)) {
+            Utils.clearPending(network);
+            Utils.setValidate(event.message);
+            hideDialog(2000);
         }
     });
 
     kiwi.on('input.command.nick', (event) => {
-        kiwi.state.$emit('mediaviewer.hide');
+        hideDialog();
     });
 });

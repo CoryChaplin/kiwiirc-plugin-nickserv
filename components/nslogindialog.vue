@@ -62,9 +62,11 @@ export default {
 
     methods: {
         onIdentify: function() {
-            kiwi.state.$emit('input.raw', '/NS identify ' + this.accountInput + ' ' + this.pwdInput);
-            kiwi.state.getActiveNetwork().password = this.pwdInput;
-            kiwi.state.$emit('input.raw', '/NICK ' + this.accountInput);
+            let network = kiwi.state.getActiveNetwork();
+            Utils.identify(network, this.accountInput, this.pwdInput);
+            if (this.accountInput) {
+                network.ircClient.changeNick(this.accountInput);
+            }
         },
         registerFn: function() {
             kiwi.state.$emit('mediaviewer.show', { component: nsregisterdialog });
