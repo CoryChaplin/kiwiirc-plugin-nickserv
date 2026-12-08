@@ -1,9 +1,9 @@
 {
-    "LoginText": "Effettua il login ad un account",
-    "RegisterText": "Registra il nickname attualmente in uso:",
-    "RegButton": "REGISTRATI",
-    "IDText": "Il nick scelto risulta registrato, inserisci la password per autenticarti.",
-    "IDButton": "IDENTIFICATI",
-    "ConfirmReqText": "Inserisci il codice di conferma ricevuto per email per completare la registrazione dell' account.",
-    "ConfirmButton": "CONFERMA REGISTRAZIONE"
+    "LoginText": "Identifiez-vous à un compte",
+    "RegisterText": "Enregistrer votre pseudo actuel :",
+    "RegButton": "S'inscrire",
+    "IDText": "Ce pseudonyme est réservé, vous devez vous identifier pour le conserver.",
+    "IDButton": "Se connecter",
+    "ConfirmReqText": "Saisissez le code de confirmation que vous avez reçu par email pour finaliser votre inscription.",
+    "ConfirmButton": "Confirmez l'inscription"
 }

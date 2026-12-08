@@ -1,10 +1,10 @@
 let data = {
-    LoginText: 'Identifiez vous à un compte',
+    LoginText: 'Identifiez-vous à un compte',
     RegisterText: 'Enregistrer votre pseudo actuel :',
     RegButton: 'S\'inscrire',
     RegBusy: 'Inscription…',
     IDTitle: 'Identification',
-    IDText: 'Ce pseudonyme est réservé, vous devez vous identifer pour le conserver.',
+    IDText: 'Ce pseudonyme est réservé, vous devez vous identifier pour le conserver.',
     IDButton: 'Se connecter',
     IDBusy: 'Connexion…',
     ConfirmReqText: 'Saisissez le code de confirmation que vous avez reçu par email pour finaliser votre inscription.',
