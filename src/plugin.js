@@ -211,6 +211,14 @@ kiwi.plugin('nickserv', (kiwi) => {
         return entry;
     }
 
+    // Nick Kiwi falls back to on a 433 before the 001: the wanted nick without its
+    // trailing digits, followed by digits (IrcClient 'nick in use')
+    function isFallbackNick(nick, wanted) {
+        let base = wanted.replace(/\d+$/, '').toLowerCase();
+        let lower = (nick || '').toLowerCase();
+        return lower.startsWith(base) && /^\d+$/.test(lower.slice(base.length));
+    }
+
     function reclaimNick(network) {
         let entry = stopRecover(network);
         if (!entry || sameNick(network.nick, entry.nick)) {
@@ -235,16 +243,23 @@ kiwi.plugin('nickserv', (kiwi) => {
         logoutRequested.delete(network.id);
         refreshButton(network);
 
+        // Behind a BNC the 001 carries the nick the bouncer holds upstream, possibly one the
+        // user picked on purpose, and connection.nick is the BNC account: never fight it.
+        // Otherwise only undo Kiwi's own fallback (nick + digits), not an unrelated nick.
         let wanted = network.connection.nick;
-        if (network.password && wanted && !sameNick(event.nick, wanted)) {
+        if (
+            network.password && wanted &&
+            !network.connection.bncnetid && !network.is_bnc &&
+            !sameNick(event.nick, wanted) && isFallbackNick(event.nick, wanted)
+        ) {
             startRecover(network, wanted, !!saslAccount);
         }
     });
 
     kiwi.on('irc.nick', (event, network) => {
-        let entry = recovering.get(network.id);
-        if (entry && sameNick(event.nick, network.nick) && sameNick(event.new_nick, entry.nick)) {
-            // Services moved us onto the nick (SVSNICK): nothing left to do
+        // network.nick is still our previous nick here. Any change of our own nick ends the
+        // recovery: either services moved us onto it (SVSNICK), or the user chose another one.
+        if (recovering.has(network.id) && sameNick(event.nick, network.nick)) {
             stopRecover(network);
         }
     });
@@ -353,6 +368,12 @@ kiwi.plugin('nickserv', (kiwi) => {
     });
 
     kiwi.on('input.command.nick', (event) => {
+        // The user picks a nick during the recovery: do not send our fallback NICK over it
+        let network = kiwi.state.getActiveNetwork();
+        if (network) {
+            stopRecover(network);
+            justRecovered.delete(network.id);
+        }
         hideDialog();
     });
 });
